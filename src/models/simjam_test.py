@@ -29,7 +29,7 @@ LOGGER = getLogger(__name__)
 
 class SimJamTest(Generic, EasyResource):
     # The middle part is your module's name. scripts/rename.py sets it here, in meta.json and in the machine configs.
-    MODEL: ClassVar[Model] = Model(ModelFamily("hackathons", "simjam-template"), "simjam-test")
+    MODEL: ClassVar[Model] = Model(ModelFamily("hackathons", "gravity-swap"), "simjam-test")
 
     world: GenericComponent
     last_result: Optional[dict] = None
