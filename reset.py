@@ -1,12 +1,11 @@
-"""Reset the environment to the start of the mission and show what the robot is facing. No Viam needed.
+"""Reset the environment to the start of the mission and show what the robot is facing.
 
-    python reset.py                          # ur5e, space, seed 1
+    python reset.py                          # panda, space, seed 1
     python reset.py --physics earth --robot panda
     python reset.py --seed 4 --randomize     # the layout seed 4 gets with mission.py --randomize
     python reset.py --image start.png        # also save a picture of the scene
 
 Every run of mission.py / demo.py starts with exactly this reset, so the same seed always gives the same start.
-On the Viam machine the same thing is DoCommand {"command": "reset"} on the simjam-test service.
 """
 import argparse
 import os
@@ -23,7 +22,7 @@ from rover.sim.env import SIM, SLOTS  # noqa: E402
 from rover.sim.scene import PARTS  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-ap.add_argument("--robot", default="ur5e", choices=robots.available())
+ap.add_argument("--robot", default="panda", choices=robots.available())
 ap.add_argument("--physics", default="space", choices=["earth", "moon", "space"])
 ap.add_argument("--seed", type=int, default=1)
 ap.add_argument("--randomize", action="store_true")

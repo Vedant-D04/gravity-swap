@@ -14,7 +14,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-import mujoco
 import numpy as np
 
 SIGMA_ACC = 1.0      # m/s^2, how hard things can be pushed around (lower = smoother velocity)

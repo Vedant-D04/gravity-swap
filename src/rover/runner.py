@@ -1,4 +1,4 @@
-"""One episode, and the robots x physics grid. Used by demo.py and by the Viam module."""
+"""One episode, and the robots x physics grid. Used by demo.py and mission.py."""
 from __future__ import annotations
 
 import time

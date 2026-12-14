@@ -1,5 +1,3 @@
-viam-sdk==0.86.0
-typing-extensions
 mujoco==4.1.0
 numpy
 pyyaml

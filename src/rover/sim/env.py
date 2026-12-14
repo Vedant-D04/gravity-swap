@@ -48,6 +48,7 @@ class Sim:
         self.effects: dict = {}
         self._renderer = self._rendered_model = self._depth = None
         self.realtime = False   # True: run at real speed, so people can watch
+        self.speed = 1.0        # with realtime: 2.0 runs twice as fast as real time
         self.tracker = None
         self.on_step = None     # called every 20 ms of simulated time, e.g. to record video
 
@@ -126,8 +127,14 @@ class Sim:
                 now = time.monotonic()
                 if self._wall is None or now - self._wall > 0.5:
                     self._wall = now
-                self._wall += k * self.model.opt.timestep
+                self._wall += k * self.model.opt.timestep / max(self.speed, 1e-3)
                 time.sleep(max(0.0, self._wall - now))
+
+    def sleep_real(self, seconds: float):
+        """With realtime on, wait this long in wall-clock time without stepping (e.g. between runs)."""
+        if self.realtime:
+            time.sleep(seconds)
+            self._wall = None
 
     def jolt(self, speed: float = space_physics.JOLT_M_S):
         """Thruster kick: sends the battery and one other part drifting outwards at this speed, m/s."""

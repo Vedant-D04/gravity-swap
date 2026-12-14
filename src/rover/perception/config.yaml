@@ -6,11 +6,7 @@ width: 320
 height: 240
 keep_rgb: false             # colour images aren't needed by sim_seg; the demo script turns this on
 rate_hz: 10                 # perception updates per simulated second when attached to the sim
-detector: sim_seg           # sim_seg (MuJoCo instance masks) | viam (a Viam vision service, e.g. YOLOv8)
-viam:
-  vision_service: yolo      # name of the vision service on the machine
-  min_confidence: 0.4
-  label_map: {}             # detector class -> our object name, e.g. {"cell phone": "battery"}
+detector: sim_seg           # MuJoCo instance masks; any detector with detect(frame) -> [Detection] can replace it
 depth_noise_m: 0.0005       # Gaussian noise on the depth image (std at 1 m, grows with d^2); more makes velocities too noisy for guard.py
 min_pixels: 12              # smaller masks are ignored
 objects: null                # null = the parts the sim lists as loose (env.LOOSE); the tools are decoration

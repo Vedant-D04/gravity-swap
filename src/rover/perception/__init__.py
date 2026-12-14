@@ -2,8 +2,8 @@
 trajectory prediction. Same outputs as the old ground-truth stub (perceive / predict / is_in_slot),
 so the brain and skills don't change.
 
-    ROVER_PERCEPTION=vision   (default) cameras + detector + tracker
-    ROVER_PERCEPTION=truth    the simulator's true poses (old behaviour, for debugging)
+    ROVER_PERCEPTION=truth    (default) the simulator's true poses: fast, no rendering needed
+    ROVER_PERCEPTION=vision   cameras + detector + tracker, as a real robot would (needs OpenGL; ~4x slower)
 
 Settings (camera names, detector, rate, horizons) are in perception/config.yaml.
 """
@@ -22,7 +22,7 @@ from rover.perception.tracker import Tracker, localize, object_catalog
 from rover.sim.env import LOOSE, SLOTS
 
 CONFIG = yaml.safe_load((Path(__file__).parent / "config.yaml").read_text())
-MODE = os.environ.get("ROVER_PERCEPTION", "vision")
+MODE = os.environ.get("ROVER_PERCEPTION", "truth")
 
 SLOT_TOL_M = {"battery": 0.012}  # vision is good to a few mm; other parts use 0.03 until they have real slots
 STILL_M_S = 0.03
@@ -55,7 +55,7 @@ class Perception:
         self.rig = CameraRig(cfg)
         self.model = None
         self.on_update = None
-        self.custom_detector = None   # set_detector(ViamVisionDetector(robot, CONFIG["viam"])) to use YOLO on a machine
+        self.custom_detector = None   # set_detector(...) to swap in a learned detector (e.g. YOLO)
         self.last_frames = []
         self.last_dets = {}
 

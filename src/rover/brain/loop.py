@@ -1,5 +1,4 @@
-"""Stream D. The brain: plan -> run skill -> check -> retry. Rule planner by default;
-set OPENAI_API_KEY and llm=True to let brain/llm.py plan instead (optional, not needed to run)."""
+"""The brain: plan -> run skill -> check -> retry, and redo a finished step whose part was knocked out."""
 from __future__ import annotations
 
 from rover import perception

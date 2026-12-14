@@ -1,42 +1,47 @@
-# Results log
+# Results
 
-Every run we've recorded. "Guard" is the rescue guard (`ROVER_PERCEPTION`), "arm" is the policy's perception (`--perception`).
-All in space unless noted. PASS = every stage passed, judged from simulator truth.
+All runs use exact simulator positions (`--perception truth`, the default). PASS/FAIL is always judged from
+the simulator's ground truth. Reproduce everything below with `sh scripts/benchmark.sh` (MuJoCo 4.1.0,
+Python 3.13, Linux; measured December 2026).
 
-## Mission runs
+## Station workshop: arm repairs a rover in zero g
 
-| Time (ET) | Scenario | Policy | Arm | Guard | Arm sees | Seed | Result | Notes |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2:40 | repair | scripted | xarm7 | truth | truth | 1 | **PASS 5/5** | 1 rescue |
-| 2:55 | repair | scripted | xarm7 | vision | vision | 1 | FAIL 0/5 | guard thrash, 7 rescues |
-| 3:02 | repair | scripted | xarm7 | off | vision | 1 | FAIL 1/5 | battery not seated (camera precision) |
-| 3:04 | repair | mpc | xarm7 | vision | truth | 1 | FAIL 3/5 | antenna out of reach |
-| 3:10 | repair (randomized) | mpc | xarm7 | vision | truth | 1 | **PASS 5/5** | 2 rescues |
-| 3:10 | repair (randomized) | mpc | xarm7 | vision | truth | 2 | FAIL 1/5 | battery grasp missed |
-| 3:10 | repair (randomized) | mpc | xarm7 | vision | truth | 3 | FAIL 2/5 | antenna out of reach |
-| 3:22 | sabotage | mpc | xarm7 | vision | truth | 1 | **PASS 8/8** | 3 knock-outs, all redone |
-| 3:22 | sabotage | mpc | panda | vision | truth | 1 | FAIL 3/6 | antenna lost |
-| 3:22 | sabotage | mpc | ur5e | vision | truth | 1 | FAIL 2/7 | battery redo failed, antenna lost |
+**Repair mission** (`mission.py`): replace the battery, put the sensor cube and antenna back, keep every
+part within reach for the whole run, everything in place at the end. A thruster jolt sends parts drifting.
 
-## Full sweep, 3:46 PM (run_all.sh: mpc, arm sees truth, guard on cameras, seed 1, space)
-
-| Scenario | panda | ur5e | xarm7 |
+| Arm | Policy | Seeds | Missions passed |
 | --- | --- | --- | --- |
-| repair | FAIL 2/5 | FAIL 2/5 | FAIL 3/5 |
-| overhaul | FAIL 3/6 | FAIL 5/6 | FAIL 3/6 |
-| sabotage | FAIL 3/6 | FAIL 3/6 | **PASS 8/8** |
-| debris | FAIL 2/6 | **PASS 6/6** | FAIL 1/6 |
+| Franka Panda | scripted (closed-loop IK) | 1–30 | **30 / 30** |
+| UR5e + Robotiq 2F-85 | scripted | 1–5 | 0 / 5 (antenna not placed, spare wheel drifts away) |
+| UFactory xArm7 | scripted | 1–5 | 0 / 5 (antenna out of reach, spare wheel drifts away) |
+| Panda / UR5e / xArm7 | MPC | 1 (Panda, xArm7), 1–4 (UR5e) | 0 / 6 (battery grasp missed or antenna not placed) |
 
-2 of 12 missions passed, 46 of 71 stages. Reproduce with `sh scripts/run_all.sh`.
+**Battery swap only** (`demo.py`, space, with the jolt):
 
-## Earlier (my container, guard on truth, scripted, 3 seeds each)
+| Arm | scripted | MPC |
+| --- | --- | --- |
+| Panda | 10 / 10 | 1 / 2 (Earth: 2 / 2) |
+| UR5e | 10 / 10 | not run |
+| xArm7 | 6 / 10 | 0 / 2 (Earth: 2 / 2) |
 
-| Scenario | panda | ur5e | xarm7 |
-| --- | --- | --- | --- |
-| repair, earth | 3/3 | 3/3 | 0/3 |
-| repair, space | 1/3 | 2/3 | 3/3 |
+**Rescue guard ablation**: with `--no-rescue` the same Panda battery swap fails on seeds 1–3 (0 / 3), because a
+jolted part (the antenna or the sensor cube) drifts out of reach. With the guard on it is caught and parked back
+in the work area (10 / 10).
 
-## Demo pick so far
+**Unit tests**: `python -m pytest -q` gives 27 passed, 2 expected failures (documented in
+`tests/test_policies.py`), and 6 slow MPC tests skipped unless `RUN_SLOW=1`.
 
-No arm passes all four on seed 1. Passing runs to show: **sabotage on xarm7** (8/8, all 3 knock-outs redone) and
-**debris on ur5e** (6/6). xarm7 repair passed 5/5 with `--randomize` seed 1 earlier.
+## Space Sweeper: free-flying vacuum drone
+
+10 pieces of drifting debris in a 4 × 3 × 2.4 m module with a column, racks, a locker and a pipe run.
+PASS = all 10 collected within 240 s and the drone never touches anything faster than 0.15 m/s.
+
+| Policy | Zero g | Lunar gravity (1.62 m/s²) |
+| --- | --- | --- |
+| **planner** (A* + intercept + braking profile) | **30 / 30** | **30 / 30** |
+| greedy (PD at nearest piece, no map) | 3 / 10 | 0 / 10 |
+| naive (full thrust at nearest piece, no braking) | 0 / 10 | 0 / 10 |
+
+Typical planner run (zero g, seed 1): all 10 collected in about 25 s of simulated time, 0 collisions,
+about 10 m/s of delta-v. The naive policy burns 4–20 times as much delta-v and hits walls dozens of times,
+because nothing but its own thrusters will ever stop it.

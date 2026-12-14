@@ -8,7 +8,6 @@ Policies:
     scripted  closed-loop catch: tracks the part and leads it by its velocity (the default, the judged run)
     openloop  baseline: looks once, then reaches for where the part WAS (passes Earth, fails a space jolt)
     mpc       sampling MPC (MPPI): plans each move by simulating ahead in MuJoCo; no waypoints
-    octo      pretrained policy slot (stretch); same interface
 """
 from __future__ import annotations
 
@@ -35,11 +34,9 @@ def get(policy: str) -> dict:
         from rover.skills import openloop as m
     elif policy == "mpc":
         from rover.skills import mpc as m
-    elif policy == "octo":
-        from rover.skills import octo as m
     else:
         raise ValueError(f"unknown policy {policy!r}; choose one of {POLICIES}")
     return {n: getattr(m, n) for n in SKILL_NAMES}
 
 
-POLICIES = ["fake", "scripted", "openloop", "mpc", "octo"]
+POLICIES = ["fake", "scripted", "openloop", "mpc"]

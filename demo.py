@@ -1,4 +1,4 @@
-"""Run the test locally, no Viam needed.
+"""One repair run (or a grid of them), with PASS/FAIL.
 
     python demo.py                                     # panda, scripted, space, with a jolt
     python demo.py --robot ur5e --physics earth
