@@ -12,12 +12,13 @@ ground truth, and both can be watched live in MuJoCo's interactive 3D viewer.
 
 ## Quick start
 
-Python 3.10 or later on macOS or Linux (Windows: use WSL).
+Needs Python 3.10 or later on macOS or Linux (Windows: use WSL). macOS's built-in `python3` is too old:
+`brew install python@3.12` first. `setup.sh` finds a new enough Python, makes `.venv` and installs everything.
 
 ```sh
 git clone https://github.com/Vedant-D04/gravity-swap && cd gravity-swap
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+./setup.sh
+source .venv/bin/activate
 ```
 
 Watch them live (on macOS the viewer needs `mjpython`, which comes with the `mujoco` package; on Linux use `python`):
