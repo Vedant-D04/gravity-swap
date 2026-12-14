@@ -28,6 +28,10 @@ part within reach for the whole run, everything in place at the end. A thruster 
 jolted part (the antenna or the sensor cube) drifts out of reach. With the guard on it is caught and parked back
 in the work area (10 / 10).
 
+**Camera-only mode** (`ROVER_PERCEPTION=vision`, `--perception vision`): the Panda battery swap, seed 1, fails
+here (battery not seated, 17 cm off), and fails the same way on the code before this cleanup, so it is not a
+regression. It runs about 30x slower than truth mode with software OpenGL. Treat it as experimental.
+
 **Unit tests**: `python -m pytest -q` gives 27 passed, 2 expected failures (documented in
 `tests/test_policies.py`), and 6 slow MPC tests skipped unless `RUN_SLOW=1`.
 
