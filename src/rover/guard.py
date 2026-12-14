@@ -20,9 +20,9 @@ CENTER = np.array([0.04, 0.02, 0.62])
 R_INNER, R_MIDDLE, R_OUTER = 0.28, 0.37, 0.45  # m; about as big as both arms can cover (83% measured, 77% at 0.50)
 STILL = 0.002      # m/s; slower than this counts as not moving
 SAFE_Z = 0.80      # carry height, above the floating parts
-EMPTY_S = 11.0     # with a free hand, rescue anything that would escape sooner than this
+EMPTY_S = 11.0     # with a free hand, rescue anything that would escape sooner than this (Guard.empty_s)
 HOLDING_S = 3.5    # with the battery in hand, only put it down for something this urgent
-RELEASE_M_S = 0.008  # a released object drifting faster than this was pushed: grab it again
+RELEASE_M_S = 0.004  # a released object drifting faster than this was pushed: grab it again
 # Cameras can lose sight of a part behind the arm, and its estimated position then jumps, which
 # looks like motion. So speeds are measured from clear sightings only, over a window, and a
 # rescue starts only if the part stays urgent for several checks in a row.
@@ -55,8 +55,8 @@ def time_to_exit(pos, vel) -> float:
 
 
 class Guard:
-    def __init__(self, sim, active: bool = True):
-        self.sim, self.active = sim, active
+    def __init__(self, sim, active: bool = True, empty_s: float = EMPTY_S):
+        self.sim, self.active, self.empty_s = sim, active, empty_s
         self.tracks: dict[str, dict] = {}   # the memory: one record per object
         self.events: list[dict] = []        # what happened, in order
         self.lost: set[str] = set()
@@ -71,6 +71,7 @@ class Guard:
         self.streak: dict[str, int] = {}    # obj -> checks in a row it was urgent
         self._streak: tuple[str | None, int] = (None, 0)
         self._quiet_until = 0.0
+        self._nudged: dict[str, float] = {}  # obj -> last time the hand (or what it holds) touched it
         self.update()
 
     def note(self, what, obj):
@@ -127,7 +128,12 @@ class Guard:
         self.update()
         if not self.active or self.rescuing or self.committed:
             return
-        obj = self.urgent(HOLDING_S if self.holding else EMPTY_S)
+        obj = self.urgent(HOLDING_S if self.holding else self.empty_s)
+        for n in self.tracks:
+            if self._touched_by_hand(n):
+                self._nudged[n] = self.sim.time
+        if obj and self.sim.time - self._nudged.get(obj, -1e9) < 2.0:
+            obj = None  # it only moves because the hand (or what the hand carries) just nudged it: don't drop everything
         if not obj or obj == self.target:
             self._streak = (None, 0)
             return
@@ -137,6 +143,18 @@ class Guard:
         if lost_soon or (n >= CONFIRM_N and self.sim.time >= self._quiet_until):
             self._streak = (None, 0)
             raise Preempt(obj)
+
+    def _touched_by_hand(self, obj) -> bool:
+        m, d = self.sim.model, self.sim.data
+        me = m.body(obj).id
+        held = m.body(self.holding).id if self.holding else -1
+        for c in d.contact[:d.ncon]:
+            a, b = m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]
+            if me in (a, b):
+                other = b if a == me else a
+                if other == held or m.body(other).name.startswith("robot/"):
+                    return True
+        return False
 
     # ---------- actions ----------
     def release(self, arm, obj, tries=2):
@@ -160,10 +178,10 @@ class Guard:
         up = arm.pos + [0, 0, 0.14]
         arm.go(up, tol=0.02, vmax=0.2)
 
-    def rise(self, arm):
+    def rise(self, arm, vmax=0.3):
         p = arm.pos
         if p[2] < SAFE_Z - 0.02:
-            arm.go([p[0], p[1], SAFE_Z], tol=0.03, vmax=0.3)
+            arm.go([p[0], p[1], SAFE_Z], tol=0.03, vmax=vmax)
 
     def parking_spot(self, obj):
         """The roomiest place in the inner sphere, clear of other objects and of the rover's slot."""
@@ -187,9 +205,16 @@ class Guard:
         name = obj.replace("_", " ")
         try:
             if self.holding:
-                self.sim.set_state("REPAIRING", f"Parking the {self.holding} to save the {name}")
-                self.note("parked", self.holding)
-                self.release(arm, self.holding, tries=1)
+                held = self.holding
+                self.sim.set_state("REPAIRING", f"Parking the {held.replace('_', ' ')} to save the {name}")
+                self.note("parked", held)
+                if self.tracks.get(obj, {}).get("exit_s", 0.0) > 4.0:
+                    # time enough to put it down somewhere safe first, not wherever the hand happens to be
+                    self.rise(arm)
+                    spot = self.parking_spot(held)
+                    arm.go([spot[0], spot[1], SAFE_Z], tol=0.03, vmax=0.35)
+                    arm.go(spot, tol=0.015, vmax=0.3)
+                self.release(arm, held, tries=1)
             self.sim.set_state("REPAIRING", f"RESCUE! The {name} is drifting away")
             self.note("rescue started", obj)
             arm.grip = 0.0
@@ -200,7 +225,7 @@ class Guard:
             self.holding = obj
             self.sim.set_state("REPAIRING", f"Bringing the {name} back")
             arm.wait(0.2)
-            self.rise(arm)
+            self.rise(arm, vmax=0.18)  # pull gently: a fast lift can tear a part out of a shallow grip
             spot = self.parking_spot(obj)
             arm.go([spot[0], spot[1], SAFE_Z], tol=0.03, vmax=0.3)
             arm.go(spot, tol=0.01, vmax=0.3)

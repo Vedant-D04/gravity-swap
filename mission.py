@@ -39,6 +39,8 @@ ap.add_argument("--perception", default="truth", choices=["truth", "vision"],
                 help="truth (default): the arm reads exact part positions. vision: it steers from the cameras only (experimental)")
 ap.add_argument("--parts", help=f"comma list, in order (default: {', '.join(MISSION_PARTS['space'])} in space)")
 ap.add_argument("--jolt", type=float, default=None, help=f"thruster kick, m/s (space only; default {JOLT_M_S})")
+ap.add_argument("--jolt-other", type=float, default=None,
+                help="the other kicked part (antenna, cube or wheel) flies this many times faster than the battery (default 1.25)")
 ap.add_argument("--seed", type=int, default=1)
 ap.add_argument("--seeds", type=int, default=1)
 ap.add_argument("--randomize", action="store_true", default=None, help="move and turn every part a little, per seed")
@@ -119,7 +121,7 @@ def run_all():
         live_lines.extend(scoreboard)
         r = run_mission(on_stage=show, scenario=a.scenario, robot=robot, policy=a.policy, physics=a.physics,
                         perception=a.perception, parts=parts, jolt=a.jolt if a.physics == "space" else 0.0, seed=seed,
-                        randomize=a.randomize, rescue=not a.no_rescue, jeopardize=a.jeopardize)
+                        randomize=a.randomize, rescue=not a.no_rescue, jeopardize=a.jeopardize, jolt_other=a.jolt_other)
         st = r["metrics"]["stages"]
         k = sum(s["passed"] for s in st)
         ok = r["passed"] and k == len(st)

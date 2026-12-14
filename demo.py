@@ -25,7 +25,7 @@ ap.add_argument("--physics", default="space", help="earth, moon, space, or a com
 ap.add_argument("--policy", default="scripted", choices=skills.POLICIES)
 ap.add_argument("--seed", type=int, default=1)
 ap.add_argument("--seeds", type=int, default=1, help="how many seeds to run, starting at --seed")
-ap.add_argument("--jolt", type=float, default=0.015, help="kick strength in m/s, space only; 0 for none")
+ap.add_argument("--jolt", type=float, default=0.02, help="kick strength in m/s, space only; 0 for none")
 ap.add_argument("--parts", default="battery", help="comma list: battery,antenna,sensor_cube,spare_wheel")
 ap.add_argument("--video", help="save an mp4 here")
 ap.add_argument("--perception", default="truth", choices=["truth", "vision"], help="vision: estimate positions from the cameras")

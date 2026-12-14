@@ -49,6 +49,7 @@ class Sim:
         self._renderer = self._rendered_model = self._depth = None
         self.realtime = False   # True: run at real speed, so people can watch
         self.speed = 1.0        # with realtime: 2.0 runs twice as fast as real time
+        self.jolt_other = space_physics.JOLT_OTHER  # the jolt kicks the other part this much harder than the battery
         self.tracker = None
         self.on_step = None     # called every 20 ms of simulated time, e.g. to record video
 
@@ -74,6 +75,7 @@ class Sim:
             self.loose_body_ids = [self.model.body(n).id for n in scene.LOOSE]
             self.jolt_until, self.jolt_dv = -1.0, {}
             self.guard = None
+            self.grasp_ref = {}   # part -> where it sat relative to the hand when grasped (camera mode)
             if getattr(self, "tracker", None) is not None:
                 self.tracker.close()
             self.tracker = None
@@ -144,7 +146,8 @@ class Sim:
             for name in ("battery", other):
                 out = self.data.body(name).xpos - CENTER
                 d = out / np.linalg.norm(out) + 0.5 * self.rng.uniform(-1, 1, 3)
-                self.jolt_dv[self.model.body(name).id] = speed * d / np.linalg.norm(d)
+                v = speed * (1.0 if name == "battery" else self.jolt_other)
+                self.jolt_dv[self.model.body(name).id] = v * d / np.linalg.norm(d)
             self.jolt_until = self.data.time + space_physics.JOLT_S
 
     # ---------- battery slot and mission display ----------

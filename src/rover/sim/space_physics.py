@@ -14,7 +14,8 @@ DEFAULT_EFFECTS = {
     "space": {"drift": False, "bounce": False, "magnetic_tray": False, "cabin_air": False},
 }
 DRIFT_N = 0.002      # tiny random force per loose object, each step
-JOLT_M_S = 0.015     # thruster jolt: how fast the kicked objects end up moving
+JOLT_M_S = 0.02      # thruster jolt: how fast the battery ends up moving (m/s)
+JOLT_OTHER = 1.25    # the other kicked part flies this many times faster (it is lighter)
 JOLT_S = 0.05
 AIR_DAMPING_PER_S = 0.25   # space station cabin air: a floating part loses ~22% of its speed per second
 

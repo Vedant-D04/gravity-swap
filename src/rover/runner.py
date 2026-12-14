@@ -10,13 +10,14 @@ from rover.brain.loop import run_command
 from rover.guard import Guard
 from rover.memory import Memory
 from rover.sim.env import LOOSE, SIM, SLOTS
-from rover.sim.space_physics import JOLT_M_S
+from rover.sim.space_physics import JOLT_M_S, JOLT_OTHER
 
 DEFAULTS = {
     "robot": "panda",
     "policy": "scripted",
     "physics": "space",
     "jolt": JOLT_M_S,  # m/s, space only; 0 or false for none
+    "jolt_other": JOLT_OTHER,  # the other kicked part moves this many times faster than the battery
     "parts": ["battery"],  # any of battery, antenna, sensor_cube, spare_wheel
     "seed": 1,
     "memory": True,
@@ -61,6 +62,7 @@ def run_episode(on_stage=None, **overrides) -> dict:
     if not 0 <= jolt <= 2:
         raise ValueError("jolt must be between 0 and 2 m/s")
     SIM.reset(seed=int(c["seed"]), physics=c["physics"], robot=c["robot"], randomize=bool(c["randomize"]))
+    SIM.jolt_other = float(c["jolt_other"])
     SIM.hud["task"] = c["command"]
     if c["perception"] == "vision":
         from rover.perception.vision import VisionTracker

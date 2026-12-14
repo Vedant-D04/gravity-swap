@@ -133,6 +133,7 @@ def _grab(arm, obj, jolt) -> tuple[bool, bool]:
     _turn(arm, obj)
     offset, steady, jolt_at, drifting = 0.11, 0, None, False
     stall, last = 0, arm.pos
+    seen = []
     base = sim.site_pos("robot_base")
     arm.grip = 0.0
     end = sim.time + 12
@@ -163,7 +164,14 @@ def _grab(arm, obj, jolt) -> tuple[bool, bool]:
         last = arm.pos
         if sim.time > end or np.linalg.norm(p - base) > 1.0:
             raise Fail("out_of_reach")
+        if offset == 0:
+            seen.append(_hand_ref(sim, arm, obj, p))
         arm.toward(goal, vmax=0.5, feed=vel)
+    if seen:
+        # the last clear look at the part, just before the fingers hide it: where it sits relative to the hand
+        refs = seen[-8:]
+        sim.grasp_ref = getattr(sim, "grasp_ref", {})
+        sim.grasp_ref[obj] = (np.median([r[0] for r in refs], axis=0), refs[-1][1])
     vel = sim.true_pose(obj)[2]
     arm.grip = 1.0
     for k in range(40):  # keep moving with it while the fingers close
@@ -198,6 +206,40 @@ def catch(sim, obj, jolt=0.0, time_limit=60, arm=None) -> SkillResult:
         return SkillResult(False, str(e), sim.time - start, [obj])
 
 
+def _hand_ref(sim, arm, obj, p):
+    """(part position, part rotation), both in the gripper's frame."""
+    H = sim.data.site("robot/tcp").xmat.reshape(3, 3)
+    return H.T @ (np.asarray(p) - arm.pos), H.T @ sim.believed_rot(obj)
+
+
+def _from_grasp(sim, obj):
+    """With camera-only perception, the part is half hidden by the fingers once held, so its orientation
+    estimate drifts by 10 degrees or more (more than the slot allows). Its rotation relative to the hand,
+    seen just before the fingers closed, stays right, since the part can't turn in a closed grip."""
+    if sim.tracker is None or obj not in getattr(sim, "grasp_ref", {}):
+        return None
+    return sim.grasp_ref[obj]
+
+
+def _square(R_rel):
+    """Closing fingers square a box up against them, so in the hand the battery's axes line up with the
+    hand's (to within ~3 degrees, measured). Snap a noisy camera estimate to the nearest such pose."""
+    best, score = R_rel, -np.inf
+    for perm in ((0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)):
+        for sx in (1, -1):
+            for sy in (1, -1):
+                for sz in (1, -1):
+                    P = np.zeros((3, 3))
+                    for i, (j, sg) in enumerate(zip(perm, (sx, sy, sz))):
+                        P[j, i] = sg
+                    if np.linalg.det(P) < 0:
+                        continue
+                    sc = np.trace(P.T @ R_rel)
+                    if sc > score:
+                        best, score = P, sc
+    return best
+
+
 def _grip_offset(sim, arm, samples: int = 6, obj: str = "battery") -> np.ndarray:
     """Gripper position minus the part's position, averaged over a few camera frames."""
     offs = []
@@ -207,7 +249,21 @@ def _grip_offset(sim, arm, samples: int = 6, obj: str = "battery") -> np.ndarray
     return np.median(offs, axis=0)
 
 
-def _spiral_search(sim, arm, center, radius=0.02, pitch=0.003, speed=0.03) -> bool:
+def _press_down(sim, arm, depth=0.012, speed=0.01) -> bool:
+    """The camera's depth is a few mm off: lower the battery slowly until the slot takes it or it stops moving."""
+    start, z0 = arm.pos.copy(), arm.pos[2]
+    stall = 0
+    while arm.pos[2] > z0 - depth and stall < 10:
+        before = arm.pos[2]
+        arm.toward(start - [0, 0, depth + 0.004], vmax=speed)
+        if sim.latch_battery():
+            return True
+        stall = stall + 1 if before - arm.pos[2] < 0.00005 else 0
+    arm.go(start, tol=0.003, vmax=0.03, limit=2.0) if np.linalg.norm(arm.pos - start) > 0.003 else None
+    return False
+
+
+def _spiral_search(sim, arm, center, radius=0.025, pitch=0.003, speed=0.03) -> bool:
     """The camera estimate is a few mm off, so feel for the slot the way real robots insert pegs: small circles
     growing outwards (and a little lower each turn) until the slot's magnet catches the battery."""
     sim.set_state("REPAIRING", "Feeling for the slot")
@@ -215,7 +271,7 @@ def _spiral_search(sim, arm, center, radius=0.02, pitch=0.003, speed=0.03) -> bo
     while r < radius and sim.time < arm.deadline - 0.5:
         a += speed * DT / max(r, 0.002)
         r = pitch * a / (2 * np.pi)
-        p = center + [r * np.cos(a), r * np.sin(a), -0.002 * min(1.0, r / radius)]
+        p = center + [r * np.cos(a), r * np.sin(a), -0.004 * min(1.0, r / radius)]
         arm.toward(p, vmax=0.08)
         if sim.latch_battery():
             return True
@@ -240,12 +296,20 @@ def replace_battery(sim, jolt=0.0, time_limit=60, arm=None, grabbed=False) -> Sk
         arm.go([here[0], here[1], max(here[2], slot[2] + 0.12)], tol=0.02, vmax=0.35)
         sim.set_state("REPAIRING", "Carrying it to the rover")
         # turn the hand so the battery ends up level and lined up with its slot (either way round fits)
-        bat = sim.believed_rot("battery")
         hand = sim.data.site("robot/tcp").xmat.reshape(3, 3)
+        ref = _from_grasp(sim, "battery")
+        if ref is not None:
+            bat = hand @ _square(ref[1])
+        elif sim.tracker is not None:
+            bat = hand @ _square(hand.T @ sim.believed_rot("battery"))
+        else:
+            bat = sim.believed_rot("battery")
         arm.rot = max((np.eye(3), FLIP), key=lambda r: np.trace(r.T @ bat)) @ bat.T @ hand
         for _ in range(150):
             arm.toward(arm._fk(arm.q))
-            if sim.slot_error(believed=True)[1] < 3:
+            if ref is None and sim.slot_error(believed=True)[1] < 3:
+                break
+            if ref is not None and np.trace(arm.rot.T @ sim.data.site("robot/tcp").xmat.reshape(3, 3)) > 2.998:
                 break
         # where the battery sits in the hand: measured once, here, while the cameras can see it.
         # It doesn't move in the grip, so from now on the arm's own joint readings place it exactly.
@@ -258,7 +322,7 @@ def replace_battery(sim, jolt=0.0, time_limit=60, arm=None, grabbed=False) -> Sk
         end = sim.time + 6
         while np.linalg.norm(arm.pos - hold - slot) > 0.004 and sim.time < end:
             arm.toward(slot + hold, vmax=0.1)
-        if not sim.latch_battery() and not _spiral_search(sim, arm, slot + hold):
+        if not sim.latch_battery() and not _press_down(sim, arm) and not _spiral_search(sim, arm, slot + hold):
             raise Fail("not_seated")
         if sim.guard:
             sim.guard.holding = None
@@ -297,6 +361,8 @@ def stow_part(sim, obj, jolt=0.0, time_limit=60, arm=None, grabbed=False) -> Ski
         if not held(sim, obj):
             raise Fail("lost_grip")
         sim.set_state("REPAIRING", f"Placing the {name}")
+        if sim.guard:
+            sim.guard.committed = True  # a few seconds from done: letting go mid-placement would fling the part
         end = sim.time + 5
         while np.linalg.norm(arm.pos - hold - slot - [0, 0, 0.005]) > 0.004 and sim.time < end:
             arm.toward(slot + hold + [0, 0, 0.005], vmax=0.08)
@@ -304,6 +370,7 @@ def stow_part(sim, obj, jolt=0.0, time_limit=60, arm=None, grabbed=False) -> Ski
         sim.dock(obj)  # the dock's magnet takes it, if it is close enough to its spot
         if sim.guard:
             sim.guard.holding = None
+            sim.guard.committed = False
         for k in range(60):  # open slowly, so the fingers don't flick it
             arm.grip = 1.0 - (k + 1) / 60
             arm.tick()
@@ -316,3 +383,6 @@ def stow_part(sim, obj, jolt=0.0, time_limit=60, arm=None, grabbed=False) -> Ski
         return SkillResult(True, "done", sim.time - start, [obj])
     except Fail as e:
         return SkillResult(False, str(e), sim.time - start, [obj])
+    finally:
+        if sim.guard:
+            sim.guard.committed = False
